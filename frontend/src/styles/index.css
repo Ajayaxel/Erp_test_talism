@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f7f7fb;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f3f3f8;
+  --bg-accent-soft: #e6f4f6;
+  --bg-accent-banner: #edf7f8;
+  --border-subtle: #eaeaf2;
+  --border-strong: #d8d8e6;
+  --text-primary: #161622;
+  --text-secondary: #5e5f73;
+  --text-muted: #8b8c9e;
+  --brand-primary: #158c9b;
+  --brand-primary-hover: #117582;
+  --brand-soft: #e6f4f6;
+  --accent-lavender: #158c9b;
+  --accent-lavender-strong: #117582;
+  --accent-lavender-bar: #158c9b;
+  --accent-lavender-track: #cde8ec;
+  --status-success: #22a06b;
+  --status-success-bg: #eaf8f1;
+  --status-warning: #d98218;
+  --status-warning-bg: #fef6e7;
+  --status-danger: #d94a4a;
+  --status-danger-bg: #fdecec;
+  --status-info: #2e8bc0;
+  --status-info-bg: #ebf6fc;
+}
+
+@theme {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-muted: var(--bg-surface-muted);
+  --color-accent-soft: var(--bg-accent-soft);
+  --color-accent-banner: var(--bg-accent-banner);
+  --color-subtle: var(--border-subtle);
+  --color-strong: var(--border-strong);
+  --color-ink-primary: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-lavender: var(--accent-lavender);
+  --color-lavender-strong: var(--accent-lavender-strong);
+  --color-lavender-bar: var(--accent-lavender-bar);
+  --color-lavender-track: var(--accent-lavender-track);
+  --color-success: var(--status-success);
+  --color-success-bg: var(--status-success-bg);
+  --color-warning: var(--status-warning);
+  --color-warning-bg: var(--status-warning-bg);
+  --color-danger: var(--status-danger);
+  --color-danger-bg: var(--status-danger-bg);
+  --color-info: var(--status-info);
+  --color-info-bg: var(--status-info-bg);
+}
+
+@layer base {
+  body {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+}
+
+.chart-bar-track {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--bg-surface-muted),
+    var(--bg-surface-muted) 4px,
+    var(--bg-surface) 4px,
+    var(--bg-surface) 8px
+  );
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-view-enter {
+  animation: fadeSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes toastShrink {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animate-toast-in {
+  animation: toastSlideIn 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-toast-progress {
+  transform-origin: left;
+  animation: toastShrink 4000ms linear forwards;
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  main {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  body,
+  .bg-canvas {
+    background: #ffffff !important;
+  }
+}
