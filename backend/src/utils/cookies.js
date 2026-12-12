@@ -25,10 +25,13 @@ export const parseCookies = (cookieHeader = '') => {
   }, {});
 };
 
-export const getRefreshCookieOptions = () => ({
-  httpOnly: true,
-  secure: env.nodeEnv === 'production',
-  sameSite: 'lax',
-  path: '/api',
-  maxAge: REFRESH_COOKIE_MAX_AGE_MS,
-});
+export const getRefreshCookieOptions = () => {
+  const isProd = env.nodeEnv === 'production';
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/api',
+    maxAge: REFRESH_COOKIE_MAX_AGE_MS,
+  };
+};
