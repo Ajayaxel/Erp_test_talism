@@ -4,6 +4,7 @@ import { buildPaginationMeta, parsePagination } from '../../helpers/index.js';
 import { ApiError, cache } from '../../utils/index.js';
 import { Notification } from '../notifications/notification.model.js';
 import { createNotificationsForUsers } from '../notifications/notification.service.js';
+import { Call } from '../calls/call.model.js';
 import { User } from '../users/user.model.js';
 import { Message } from './message.model.js';
 
@@ -118,7 +119,7 @@ export const getConversation = async (currentUserId, peerId, { page = 1, limit =
 
   const { page: safePage, limit: safeLimit, skip } = parsePagination({ page, limit }, 50, 100);
 
-  const [descItems, total] = await Promise.all([
+  const [descItems, total, descCalls] = await Promise.all([
     Message.find(filter)
       .populate(MESSAGE_POPULATE)
       .sort({ createdAt: -1 })
@@ -126,11 +127,23 @@ export const getConversation = async (currentUserId, peerId, { page = 1, limit =
       .limit(safeLimit)
       .lean(),
     Message.countDocuments(filter),
+    Call.find({
+      $or: [
+        { caller: currentUserId, receiver: peerId },
+        { caller: peerId, receiver: currentUserId },
+      ],
+    })
+      .populate('caller', 'name email role department designation avatarUrl')
+      .populate('receiver', 'name email role department designation avatarUrl')
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean(),
   ]);
 
   return {
     peer,
     items: descItems.reverse(),
+    calls: descCalls.reverse(),
     pagination: buildPaginationMeta(total, safePage, safeLimit),
   };
 };

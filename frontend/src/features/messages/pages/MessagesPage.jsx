@@ -5,6 +5,10 @@ import {
   CheckCheck,
   MessageSquare,
   Phone,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOff,
+  PhoneOutgoing,
   Search,
   Send,
   Video,
@@ -18,6 +22,8 @@ import { useToast } from '../../../context/ToastContext';
 import { messageService } from '../../../services/messageService';
 import { formatTime, ROLE_LABELS } from '../../../utils/formatters';
 import { useCall } from '../../calls';
+import { useCallSocket } from '../../calls/hooks/useCallSocket';
+import { formatCallDuration } from '../../calls/utils/callHelpers';
 
 export function MessagesPage() {
   const { user } = useAuth();
@@ -28,7 +34,7 @@ export function MessagesPage() {
     refreshUnreadCount,
     setActivePeerId,
   } = useSocket();
-  const { startCall, isBusyInCall } = useCall();
+  const { activeCall, startCall, isBusyInCall } = useCall();
   const toast = useToast();
 
   const [contacts, setContacts] = useState([]);
@@ -37,6 +43,7 @@ export function MessagesPage() {
 
   const [selectedPeer, setSelectedPeer] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [threadCalls, setThreadCalls] = useState([]);
   const [threadLoading, setThreadLoading] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -70,6 +77,7 @@ export function MessagesPage() {
       try {
         const res = await messageService.getConversation(peerUser._id);
         setMessages(res.data?.items || []);
+        setThreadCalls(res.data?.calls || []);
         setContacts((prev) =>
           prev.map((c) =>
             String(c.user._id) === String(peerUser._id) ? { ...c, unreadCount: 0 } : c
@@ -89,7 +97,54 @@ export function MessagesPage() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, peerTyping]);
+  }, [messages, threadCalls, peerTyping]);
+
+  const upsertThreadCall = useCallback(
+    ({ call } = {}) => {
+      if (!call || !selectedPeer) return;
+      const myId = String(user?._id || '');
+      const callerId = String(call.caller?._id || call.caller || '');
+      const receiverId = String(call.receiver?._id || call.receiver || '');
+      const peerId = String(selectedPeer._id);
+      const belongsHere =
+        (callerId === myId && receiverId === peerId) ||
+        (callerId === peerId && receiverId === myId);
+      if (!belongsHere) return;
+
+      setThreadCalls((prev) => {
+        const exists = prev.some((c) => String(c._id) === String(call._id));
+        if (exists) {
+          return prev.map((c) => (String(c._id) === String(call._id) ? call : c));
+        }
+        return [...prev, call];
+      });
+    },
+    [selectedPeer, user?._id]
+  );
+
+  useCallSocket({
+    onIncomingCall: upsertThreadCall,
+    onCallAccepted: upsertThreadCall,
+    onCallRejected: upsertThreadCall,
+    onCallEnded: upsertThreadCall,
+    onCallMissed: upsertThreadCall,
+    onCallBusy: upsertThreadCall,
+  });
+
+  useEffect(() => {
+    if (activeCall) {
+      upsertThreadCall({ call: activeCall });
+    }
+  }, [activeCall, upsertThreadCall]);
+
+  const timelineItems = useMemo(() => {
+    const merged = [
+      ...messages.map((m) => ({ kind: 'message', id: `msg-${m._id}`, createdAt: m.createdAt, data: m })),
+      ...threadCalls.map((c) => ({ kind: 'call', id: `call-${c._id}`, createdAt: c.createdAt, data: c })),
+    ];
+    merged.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    return merged;
+  }, [messages, threadCalls]);
 
   useEffect(() => {
     if (!socket) return undefined;
@@ -422,16 +477,95 @@ export function MessagesPage() {
                   <Skeleton className="ml-auto h-12 w-1/2" />
                   <Skeleton className="h-12 w-3/5" />
                 </div>
-              ) : messages.length === 0 ? (
+              ) : timelineItems.length === 0 ? (
                 <p className="py-12 text-center text-xs text-ink-muted">
                   No messages yet. Say hello to {selectedPeer.name}!
                 </p>
               ) : (
-                messages.map((msg) => {
+                timelineItems.map((entry) => {
+                  if (entry.kind === 'call') {
+                    const call = entry.data;
+                    const isOutgoing = String(call.caller?._id || call.caller) === String(user?._id);
+                    const isVideo = call.callType === 'video';
+                    const isMissedOrFailed =
+                      call.status === 'missed' ||
+                      call.status === 'rejected' ||
+                      call.status === 'busy' ||
+                      call.status === 'cancelled';
+
+                    let CallLogo = isVideo ? Video : isOutgoing ? PhoneOutgoing : PhoneIncoming;
+                    if (call.status === 'missed') CallLogo = PhoneMissed;
+                    else if (call.status === 'rejected' || call.status === 'cancelled' || call.status === 'busy') {
+                      CallLogo = PhoneOff;
+                    }
+
+                    const typeLabel = isVideo ? 'Video call' : 'Audio call';
+                    let statusText = typeLabel;
+                    if (call.status === 'missed') {
+                      statusText = isOutgoing ? `${typeLabel} • Unanswered` : `Missed ${typeLabel.toLowerCase()}`;
+                    } else if (call.status === 'rejected') {
+                      statusText = `${typeLabel} • Declined`;
+                    } else if (call.status === 'cancelled') {
+                      statusText = `${typeLabel} • Cancelled`;
+                    } else if (call.status === 'busy') {
+                      statusText = `${typeLabel} • Busy`;
+                    } else if (call.status === 'ongoing') {
+                      statusText = `${typeLabel} • Accepted / Ongoing`;
+                    } else if (call.status === 'ringing') {
+                      statusText = `${typeLabel} • Ringing`;
+                    } else if (call.status === 'completed') {
+                      statusText = `${typeLabel} • Accepted (${formatCallDuration(call.durationSeconds)})`;
+                    }
+
+                    return (
+                      <div
+                        key={entry.id}
+                        className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}
+                      >
+                        <div className="flex max-w-[82%] items-center gap-3 rounded-2xl border border-subtle bg-surface px-3.5 py-2.5 shadow-2xs sm:max-w-sm">
+                          <div
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                              isMissedOrFailed
+                                ? 'bg-danger-bg text-danger'
+                                : call.status === 'ongoing' || call.status === 'completed'
+                                  ? 'bg-success-bg text-success'
+                                  : 'bg-brand-soft text-brand'
+                            }`}
+                          >
+                            <CallLogo className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-semibold text-ink-primary">
+                              {statusText}
+                            </p>
+                            <p className="mt-0.5 text-[10px] text-ink-muted">
+                              {isOutgoing ? 'Outgoing' : 'Incoming'} • {formatTime(call.createdAt)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={isBusyInCall}
+                            onClick={() =>
+                              startCall({
+                                receiverId: selectedPeer._id,
+                                callType: call.callType || 'audio',
+                              })
+                            }
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-subtle bg-surface-muted/60 text-brand transition hover:bg-brand-soft disabled:opacity-50"
+                            title={`Call back (${call.callType})`}
+                          >
+                            {isVideo ? <Video className="h-3.5 w-3.5" /> : <Phone className="h-3.5 w-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const msg = entry.data;
                   const isMine = String(msg.sender?._id || msg.sender) === String(user?._id);
                   return (
                     <div
-                      key={msg._id}
+                      key={entry.id}
                       className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
