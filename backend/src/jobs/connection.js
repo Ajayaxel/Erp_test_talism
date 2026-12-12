@@ -9,6 +9,7 @@ export const createBullConnection = (label = 'bullmq') => {
   if (!env.redisUrl) return null;
 
   const client = new IORedis(env.redisUrl, {
+    family: 0,
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
     retryStrategy: (times) => Math.min(times * 250, 2000),
